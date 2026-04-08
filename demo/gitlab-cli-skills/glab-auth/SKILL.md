@@ -1,0 +1,166 @@
+---
+name: glab-auth
+description: Manage GitLab CLI authentication including login/logout, check auth status, switch accounts, and configure Docker registry access. Use when setting up glab for first time, troubleshooting auth issues, switching GitLab instances/accounts, or configuring Docker to pull from GitLab registry. Triggers on auth, login, logout, authentication, credentials, token, Docker registry.
+---
+
+# glab auth
+
+Manage GitLab CLI authentication.
+
+## Quick start
+
+```bash
+# Interactive login
+glab auth login
+
+# Browser/OAuth login without the prompt (v1.90.0+)
+glab auth login --hostname gitlab.com --web
+
+# Check current auth status
+glab auth status
+
+# Login to different instance
+glab auth login --hostname gitlab.company.com
+
+# Logout
+glab auth logout
+```
+
+## Workflows
+
+### First-time setup
+
+1. Run `glab auth login`
+2. Choose authentication method (token or browser)
+3. Follow prompts for your GitLab instance
+4. Verify with `glab auth status`
+
+> **v1.90.0+:** `glab auth login` supports a more complete setup flow:
+> - `--ssh-hostname` to explicitly set a different SSH endpoint for self-hosted instances
+> - `--web` to skip the login-type prompt and go straight to browser/OAuth auth
+> - `--container-registry-domains` to preconfigure registry / dependency-proxy domains during login
+>
+> Example: API hostname `gitlab.company.com`, SSH hostname `ssh.company.com`
+
+### v1.90.0 Login Flag Examples
+
+```bash
+# Self-managed GitLab with separate API and SSH endpoints
+glab auth login \
+  --hostname gitlab.company.com \
+  --ssh-hostname ssh.company.com
+
+# Skip prompts and go straight to browser/OAuth auth
+glab auth login --hostname gitlab.com --web
+
+# Preconfigure multiple registry / dependency proxy domains during login
+glab auth login \
+  --hostname gitlab.com \
+  --web \
+  --container-registry-domains "registry.gitlab.com,gitlab.com"
+```
+
+**CI auto-login (GA in v1.90.0):** when enabled, token environment variables such as `GITLAB_TOKEN`, `GITLAB_ACCESS_TOKEN`, or `OAUTH_TOKEN` still take precedence over stored credentials and `CI_JOB_TOKEN`.
+
+### Agentic and multi-account setups
+
+If you need different agents to show up as different GitLab users, use distinct GitLab bot/service accounts. Multiple PATs on one GitLab user are useful for rotation or scope separation, but they do **not** create distinct visible identities.
+
+A good operational pattern is one env file per agent:
+
+```bash
+# ~/.config/openclaw/env/gitlab-reviewer.env
+GITLAB_TOKEN=glpat-...
+GITLAB_HOST=gitlab.com
+```
+
+Keep these env files outside version control, restrict their permissions (for example `chmod 600`), be mindful of backup exposure, and prefer least-privilege bot/service-account tokens.
+
+If the file uses plain `KEY=value` lines, load it with exported vars before running `glab`:
+
+```bash
+set -a
+source ~/.config/openclaw/env/gitlab-<agent>.env
+set +a
+
+glab auth status --hostname "$GITLAB_HOST"
+```
+
+Why this matters:
+- plain `source` does not necessarily export variables to child processes
+- `glab` only sees env vars that are exported
+- if `glab` cannot see the env token, it may silently fall back to shared stored auth in `~/.config/glab-cli/config.yml`
+
+That fallback is convenient for humans, but in multi-agent automation it can cause the wrong GitLab account to post comments, create MRs, or approve work.
+
+### Switching accounts/instances
+
+1. **Logout from current:**
+   ```bash
+   glab auth logout
+   ```
+
+2. **Login to new instance:**
+   ```bash
+   glab auth login --hostname gitlab.company.com
+   ```
+
+3. **Verify:**
+   ```bash
+   glab auth status --hostname gitlab.company.com
+   ```
+
+### Docker registry access
+
+1. **Configure Docker helper:**
+   ```bash
+   glab auth configure-docker
+   ```
+
+2. **Verify Docker can authenticate:**
+   ```bash
+   docker login registry.gitlab.com
+   ```
+
+3. **Pull private images:**
+   ```bash
+   docker pull registry.gitlab.com/group/project/image:tag
+   ```
+
+## Troubleshooting
+
+**"401 Unauthorized" errors:**
+- Check status: `glab auth status`
+- Verify token hasn't expired (check GitLab settings)
+- Re-authenticate: `glab auth login`
+
+**Multiple instances:**
+- Use `--hostname` flag to specify instance
+- Each instance maintains separate auth
+
+**Docker authentication fails:**
+- Re-run: `glab auth configure-docker`
+- Check Docker config: `cat ~/.docker/config.json`
+- Verify helper is set: `"credHelpers": { "registry.gitlab.com": "glab-cli" }`
+
+## Subcommands
+
+See [references/commands.md](references/commands.md) for detailed flag documentation:
+- `login` - Authenticate with GitLab instance
+- `logout` - Log out of GitLab instance
+- `status` - View authentication status
+- `configure-docker` - Configure Docker to use GitLab registry
+- `docker-helper` - Docker credential helper
+- `dpop-gen` - Generate DPoP token
+
+## Related Skills
+
+**Initial setup:**
+- After authentication, see `glab-config` to set CLI defaults
+- See `glab-ssh-key` for SSH key management
+- See `glab-gpg-key` for commit signing setup
+
+**Repository operations:**
+- See `glab-repo` for cloning repositories
+- Authentication required before first clone/push
+
